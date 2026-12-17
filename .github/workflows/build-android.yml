@@ -30,6 +30,12 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Accept Android SDK Licenses
+        run: |
+          SDK_MANAGER=$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")
+          yes | "$SDK_MANAGER" --licenses || true
+          "$SDK_MANAGER" "platform-tools" "platforms;android-37" || true
+
       - name: Install dependencies
         run: npm install
 
