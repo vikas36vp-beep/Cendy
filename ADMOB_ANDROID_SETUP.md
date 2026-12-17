@@ -1,8 +1,14 @@
 # Sweet Crush World — Free Android APK & AdMob Setup
 
-This project is pre-configured with **Capacitor** and **`@capacitor-community/admob`** using Google's official Android **Test Ad IDs** so you can build and test your APK for free without risking AdMob policy issues.
+This project is pre-configured with **Capacitor** and **`@capacitor-community/admob`** using your real AdMob IDs, plus an automatic **GitHub Actions** APK builder (`.github/workflows/build-android.yml`).
 
-## 1. Build the Android Project (Free)
+## Option A: Build APK Automatically on GitHub (No PC Required)
+
+1. Push this project to GitHub using the **GitHub** button in AI Studio.
+2. Open your repository on GitHub and tap the **Actions** tab.
+3. Open the latest **Build Android APK** run and download **`sweet-crush-world-apk`** from **Artifacts** (unzip it to get `app-debug.apk` and install on your phone).
+
+## Option B: Build the Android Project Locally (PC / Android Studio)
 
 After downloading or cloning this repository to your computer:
 
