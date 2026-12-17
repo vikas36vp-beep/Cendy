@@ -1,0 +1,8 @@
+{
+  "name": "Remix Sweet Crush World",
+  "description": "A vibrant bilingual Match-3 candy puzzle adventure with 100 levels, special power candies, daily lucky spin, and synthesized audio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
