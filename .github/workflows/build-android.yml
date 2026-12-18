@@ -32,7 +32,7 @@ jobs:
 
       - name: Accept Android SDK Licenses
         run: |
-          SDK_MANAGER=$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")
+          SDK_MANAGER=$(command -v sdkmanager || echo "$ANDROID_HOME/latest/bin/sdkmanager")
           yes | "$SDK_MANAGER" --licenses || true
           "$SDK_MANAGER" "platform-tools" "platforms;android-37" || true
 
