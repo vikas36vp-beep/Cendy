@@ -7,19 +7,26 @@ on:
       - master
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-apk:
     name: Build Sweet Crush World APK
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    env:
+      ADMOB_APP_ID: ca-app-pub-4424282761396749~5748144838
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 24 (required by Capacitor CLI 9)
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
@@ -27,44 +34,75 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Setup Android SDK
+      - name: Setup Android SDK & accept licenses
         uses: android-actions/setup-android@v3
+        with:
+          log-accepted-android-sdk-licenses: false
 
-      - name: Accept Android SDK Licenses
+      - name: Install Android platform 37 & accept all licenses
         run: |
-          SDK_MANAGER=$(command -v sdkmanager || echo "$ANDROID_HOME/latest/bin/sdkmanager")
-          yes | "$SDK_MANAGER" --licenses || true
-          "$SDK_MANAGER" "platform-tools" "platforms;android-37" || true
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          SDK_MANAGER="$(command -v sdkmanager || echo "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager")"
+          if [ -x "$SDK_MANAGER" ]; then
+            yes | "$SDK_MANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDK_MANAGER" --install "platform-tools" "platforms;android-37" || true
+          else
+            echo "::warning::sdkmanager not found at $SDK_MANAGER, using preinstalled SDK"
+          fi
+          ls -la "$SDK_DIR/platforms" || true
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install npm dependencies
+        run: npm install --no-audit --no-fund --legacy-peer-deps
 
       - name: Build web app
         run: npm run build
 
-      - name: Add Android platform & sync Capacitor
+      - name: Add Android platform, configure AdMob & sync Capacitor
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
-          node -e '
-            const fs = require("fs");
-            const manifestPath = "android/app/src/main/AndroidManifest.xml";
-            let xml = fs.readFileSync(manifestPath, "utf8");
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import path from "node:path";
+
             const appId = process.env.ADMOB_APP_ID || "ca-app-pub-4424282761396749~5748144838";
-            if (!xml.includes("com.google.android.gms.ads.APPLICATION_ID")) {
-              const meta = `    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${appId}" />\n</application>`;
-              xml = xml.replace(/<\/application>/, meta);
-              fs.writeFileSync(manifestPath, xml, "utf8");
+
+            // 1. Add admob_app_id to res/values/strings.xml
+            const stringsPath = path.resolve("android/app/src/main/res/values/strings.xml");
+            if (fs.existsSync(stringsPath)) {
+              let stringsXml = fs.readFileSync(stringsPath, "utf8");
+              if (!stringsXml.includes("name=\"admob_app_id\"")) {
+                stringsXml = stringsXml.replace(
+                  /<\/resources>/,
+                  `    <string name="admob_app_id">${appId}</string>\n</resources>`
+                );
+                fs.writeFileSync(stringsPath, stringsXml, "utf8");
+              }
+            }
+
+            // 2. Add AdMob APPLICATION_ID meta-data to AndroidManifest.xml
+            const manifestPath = path.resolve("android/app/src/main/AndroidManifest.xml");
+            let manifestXml = fs.readFileSync(manifestPath, "utf8");
+            if (!manifestXml.includes("com.google.android.gms.ads.APPLICATION_ID")) {
+              const metaValue = fs.existsSync(stringsPath) ? "@string/admob_app_id" : appId;
+              manifestXml = manifestXml.replace(
+                /<\/application>/,
+                `        <meta-data\n            android:name="com.google.android.gms.ads.APPLICATION_ID"\n            android:value="${metaValue}" />\n    </application>`
+              );
+              fs.writeFileSync(manifestPath, manifestXml, "utf8");
             }
           '
+          echo "org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8" >> android/gradle.properties
           npx cap sync android
 
       - name: Build Debug APK
+        working-directory: android
         run: |
-          cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Upload Sweet Crush World APK
         uses: actions/upload-artifact@v4
