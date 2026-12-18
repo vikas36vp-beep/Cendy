@@ -14,7 +14,7 @@ jobs:
   build-apk:
     name: Build Sweet Crush World APK
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
 
     env:
       ADMOB_APP_ID: ca-app-pub-4424282761396749~5748144838
@@ -34,23 +34,22 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Setup Android SDK & accept licenses
-        uses: android-actions/setup-android@v3
-        with:
-          log-accepted-android-sdk-licenses: false
-
-      - name: Install Android platform 37 & accept all licenses
+      - name: Configure preinstalled Android SDK & accept licenses
         run: |
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
-          SDK_MANAGER="$(command -v sdkmanager || echo "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager")"
-          if [ -x "$SDK_MANAGER" ]; then
-            yes | "$SDK_MANAGER" --licenses > /dev/null 2>&1 || true
-            "$SDK_MANAGER" --install "platform-tools" "platforms;android-37" || true
-          else
-            echo "::warning::sdkmanager not found at $SDK_MANAGER, using preinstalled SDK"
-          fi
+          SDK_MANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          echo "$SDK_DIR/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+          echo "Using preinstalled Android SDK at: $SDK_DIR"
+          "$SDK_MANAGER" --version || true
+          yes | "$SDK_MANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDK_MANAGER" --install "platform-tools" "platforms;android-37" || {
+            echo "Listing available Android 36/37 SDK packages..."
+            "$SDK_MANAGER" --list | grep -E "platforms;android-(36|37)|build-tools;(36|37)" || true
+          }
+          ls -la "$SDK_DIR/licenses" || true
           ls -la "$SDK_DIR/platforms" || true
 
       - name: Install npm dependencies
@@ -94,8 +93,20 @@ jobs:
               );
               fs.writeFileSync(manifestPath, manifestXml, "utf8");
             }
+
+            // 3. Ensure Gradle has enough heap memory
+            const gradlePropsPath = path.resolve("android/gradle.properties");
+            if (fs.existsSync(gradlePropsPath)) {
+              let props = fs.readFileSync(gradlePropsPath, "utf8");
+              if (props.includes("org.gradle.jvmargs=")) {
+                props = props.replace(/org\.gradle\.jvmargs=.*/g, "org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8");
+              } else {
+                props += "\norg.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\n";
+              }
+              fs.writeFileSync(gradlePropsPath, props, "utf8");
+            }
           '
-          echo "org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8" >> android/gradle.properties
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
           npx cap sync android
 
       - name: Build Debug APK
